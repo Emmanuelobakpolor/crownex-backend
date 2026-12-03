@@ -4,6 +4,7 @@ from . import views
 
 urlpatterns = [
     path('request/', views.RequestCardView.as_view(), name='cards-request'),
+    path('occupations/', views.CardOccupationsView.as_view(), name='cards-occupations'),
     path('status/', views.CardStatusView.as_view(), name='cards-status'),
     path('fund/', views.FundCardView.as_view(), name='cards-fund'),
     path('withdraw/', views.WithdrawCardView.as_view(), name='cards-withdraw'),

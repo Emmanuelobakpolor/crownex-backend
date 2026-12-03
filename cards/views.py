@@ -50,11 +50,32 @@ class RequestCardView(APIView):
         data = serializer.validated_data
 
         try:
-            card = services.request_card(request.user, pin=data['pin'], address=data.get('address', ''))
+            card = services.request_card(
+                request.user,
+                pin=data['pin'],
+                address=data.get('address', ''),
+                kyc_profile={
+                    'employment_status': data['employment_status'],
+                    'occupation': data['occupation'],
+                    'account_purpose': data['account_purpose'],
+                    'annual_salary': str(data['annual_salary']),
+                    'expected_monthly_volume': str(data['expected_monthly_volume']),
+                },
+            )
         except services.CardServiceError as exc:
             return _error_response(exc)
 
         return Response(VirtualCardSerializer(card).data, status=201)
+
+
+class CardOccupationsView(APIView):
+    """GET /api/cards/occupations/ — Bitnob's valid occupation codes."""
+
+    def get(self, request):
+        try:
+            return Response({'results': services.list_occupations()})
+        except services.CardServiceError as exc:
+            return _error_response(exc)
 
 
 class CardStatusView(APIView):

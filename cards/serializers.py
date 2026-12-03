@@ -53,6 +53,24 @@ class RequestCardSerializer(serializers.Serializer):
     pin = serializers.CharField(min_length=4, max_length=4)
     address = serializers.CharField(required=False, allow_blank=True, default='')
 
+    # Required by Bitnob card KYC; collected from the user in the app.
+    employment_status = serializers.ChoiceField(
+        choices=['employed', 'self_employed', 'unemployed', 'retired', 'student']
+    )
+    occupation = serializers.CharField(max_length=50)
+    account_purpose = serializers.CharField(max_length=100)
+    annual_salary = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0'))
+    expected_monthly_volume = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=Decimal('0')
+    )
+
+    def validate(self, attrs):
+        if attrs['annual_salary'] < attrs['expected_monthly_volume']:
+            raise serializers.ValidationError(
+                'Annual income cannot be lower than expected monthly volume.'
+            )
+        return attrs
+
 
 class CardBalanceActionSerializer(serializers.Serializer):
     ngn_amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))

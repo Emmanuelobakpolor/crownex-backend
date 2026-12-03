@@ -160,7 +160,12 @@ def _request(method: str, path: str, *, body: dict | None = None, params: dict |
 # ─── Cards ──────────────────────────────────────────────────────────────────
 
 
-def initiate_card_kyc(*, customer: dict, webhook_url: str | None = None) -> dict:
+def get_kyc_occupations() -> dict:
+    """GET /api/cards/kyc/occupations — valid `occupation` codes for card KYC."""
+    return _request('GET', '/api/cards/kyc/occupations')
+
+
+def initiate_card_kyc(*, customer: dict, profile: dict, webhook_url: str | None = None) -> dict:
     """POST /api/cards/kyc — creates the Bitnob customer and starts card
     verification. Response data carries `customer_id` and `normalized_status`
     (initiated | pending | approved | rejected); BVN/NIN often approve
@@ -170,6 +175,7 @@ def initiate_card_kyc(*, customer: dict, webhook_url: str | None = None) -> dict
         'card_program': 'prepaid',
         'customer': customer,
         'terms_of_service_accepted': True,
+        **profile,
     }
     if webhook_url:
         body['webhook_url'] = webhook_url
