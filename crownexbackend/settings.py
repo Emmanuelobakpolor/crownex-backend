@@ -406,6 +406,10 @@ DOJAH_BASE_URL = os.environ.get('DOJAH_BASE_URL', 'https://sandbox.dojah.io')
 BITNOB_CLIENT_ID = os.environ.get('BITNOB_CLIENT_ID', '')
 BITNOB_CLIENT_SECRET = os.environ.get('BITNOB_CLIENT_SECRET', '')
 BITNOB_BASE_URL = os.environ.get('BITNOB_BASE_URL', 'https://api.bitnob.com')
+# RSA private key (PEM) matching the public key registered with Bitnob via
+# `manage.py setup_card_encryption`. Used only to decrypt card details on
+# demand; never stored in the database. Newlines may be given as literal \n.
+BITNOB_CARD_PRIVATE_KEY_PEM = os.environ.get('BITNOB_CARD_PRIVATE_KEY_PEM', '').replace('\\n', '\n')
 try:
     BITNOB_NGN_PER_USD = Decimal(os.environ.get('BITNOB_NGN_PER_USD') or '1600')
 except InvalidOperation:

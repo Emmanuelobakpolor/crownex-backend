@@ -209,6 +209,18 @@ def create_card(
     return _request('POST', '/api/cards', body=body)
 
 
+def register_encryption_key(public_key_pem: str) -> dict:
+    """POST /api/cards/encryption-key — registering again replaces the key."""
+    return _request('POST', '/api/cards/encryption-key', body={'public_key_pem': public_key_pem})
+
+
+def get_secure_details(card_id: str) -> dict:
+    """GET /api/cards/:cardId/secure — card number/CVV/expiry, encrypted to
+    the registered RSA key (RSA-OAEP-256 + AES-256-GCM). Never log the
+    decrypted result."""
+    return _request('GET', f'/api/cards/{card_id}/secure')
+
+
 def get_card(card_id: str) -> dict:
     """GET /api/cards/:cardId"""
     return _request('GET', f'/api/cards/{card_id}')

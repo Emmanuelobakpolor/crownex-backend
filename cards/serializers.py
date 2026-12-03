@@ -72,6 +72,10 @@ class RequestCardSerializer(serializers.Serializer):
         return attrs
 
 
+class CardDetailsSerializer(serializers.Serializer):
+    pin = serializers.CharField(min_length=4, max_length=4)
+
+
 class CardBalanceActionSerializer(serializers.Serializer):
     ngn_amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
     pin = serializers.CharField(min_length=4, max_length=4)

@@ -13,6 +13,7 @@ from . import services
 from .models import CardStatus
 from .serializers import (
     CardBalanceActionSerializer,
+    CardDetailsSerializer,
     CardTransactionSerializer,
     RequestCardSerializer,
     TerminateCardSerializer,
@@ -131,6 +132,30 @@ class WithdrawCardView(APIView):
             return _error_response(exc)
 
         return Response(CardTransactionSerializer(card_tx).data, status=201)
+
+
+class CardDetailsView(APIView):
+    """POST /api/cards/details/ — { pin }. Full card number, CVV and expiry.
+    Sensitive: PIN-gated, never cached, never logged."""
+
+    def post(self, request):
+        card, error = _get_card_or_404(request)
+        if error:
+            return error
+
+        serializer = CardDetailsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            details = services.reveal_card_details(
+                request.user, card, pin=serializer.validated_data['pin']
+            )
+        except services.CardServiceError as exc:
+            return _error_response(exc)
+
+        response = Response(details)
+        response['Cache-Control'] = 'no-store'
+        return response
 
 
 class FreezeCardView(APIView):

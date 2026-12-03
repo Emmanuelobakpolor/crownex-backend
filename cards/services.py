@@ -10,11 +10,16 @@ demonstrably failed before anything moved on Bitnob's side.
 
 from __future__ import annotations
 
+import base64
+import json
 import logging
 import secrets
 import time
 from decimal import ROUND_DOWN, Decimal
 
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.conf import settings
 from django.db import transaction
 
@@ -168,10 +173,25 @@ def list_occupations() -> list[dict]:
         if isinstance(item, str):
             result.append({'code': item, 'name': item.replace('_', ' ').title()})
         elif isinstance(item, dict):
-            code = item.get('code') or item.get('id') or item.get('value')
-            name = item.get('name') or item.get('label') or item.get('title') or code
+            code = item.get('code') or item.get('id') or item.get('value') or item.get('soc_code')
+            name = next(
+                (
+                    item[k]
+                    for k in ('name', 'label', 'title', 'occupation', 'description', 'display_name')
+                    if isinstance(item.get(k), str) and item[k] and item[k] != code
+                ),
+                None,
+            )
+            if name is None:
+                # Unknown field names: take any other non-empty string value.
+                name = next(
+                    (v for k, v in item.items() if isinstance(v, str) and v and v != code),
+                    code,
+                )
             if code:
                 result.append({'code': str(code), 'name': str(name)})
+    if result and all(o['code'] == o['name'] for o in result):
+        logger.warning('Bitnob occupations have no readable names; first raw item: %r', items[0])
     return result
 
 
@@ -282,6 +302,66 @@ def request_card(user, *, pin: str, address: str = '', kyc_profile: dict | None 
 
     _log(card, 'card_requested', f'bitnob_card_id={card.bitnob_card_id}, charged ₦{charge_ngn}')
     return card
+
+
+_ENCRYPTION_ALGORITHM = 'RSA-OAEP-256+AES-256-GCM'
+
+
+def _decrypt_card_details(encrypted: dict) -> dict:
+    if encrypted.get('algorithm') != _ENCRYPTION_ALGORITHM:
+        raise ValueError('unexpected encryption algorithm')
+    private_key = serialization.load_pem_private_key(
+        settings.BITNOB_CARD_PRIVATE_KEY_PEM.encode(), password=None
+    )
+    aes_key = private_key.decrypt(
+        base64.b64decode(encrypted['encrypted_key']),
+        padding.OAEP(
+            mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None
+        ),
+    )
+    raw = base64.b64decode(encrypted['encrypted_data'])
+    # Layout: nonce (12 bytes) | ciphertext | tag (16 bytes).
+    return json.loads(AESGCM(aes_key).decrypt(raw[:12], raw[12:], None))
+
+
+def reveal_card_details(user, card: VirtualCard, *, pin: str) -> dict:
+    """PIN-gated full card details. The decrypted payload is returned to the
+    caller and never logged or stored (Bitnob/PCI requirement) — error paths
+    below log only the card id."""
+    _check_transaction_pin(user, pin)
+
+    if card.status not in (CardStatus.ACTIVE, CardStatus.FROZEN) or not card.bitnob_card_id:
+        raise CardServiceError('Your card is not ready yet.', code='card_not_ready')
+
+    if not settings.BITNOB_CARD_PRIVATE_KEY_PEM:
+        logger.error('BITNOB_CARD_PRIVATE_KEY_PEM is not set; run manage.py setup_card_encryption')
+        raise CardServiceError(
+            'Card details are temporarily unavailable.', code='details_unavailable', status=503
+        )
+
+    try:
+        payload = bitnob.get_secure_details(card.bitnob_card_id)
+    except BitnobError as exc:
+        logger.error('Bitnob secure details failed for card %s: %s', card.pk, exc.message)
+        raise _bitnob_failure(exc, 'Could not load card details. Please try again.')
+
+    encrypted = (payload.get('data') or {}).get('encrypted_details') or {}
+    try:
+        details = _decrypt_card_details(encrypted)
+    except Exception:
+        # No exception text: it could echo key material or plaintext.
+        logger.error('Could not decrypt card details for card %s', card.pk)
+        raise CardServiceError(
+            'Card details are temporarily unavailable.', code='details_unavailable', status=503
+        )
+
+    return {
+        'card_number': details.get('card_number', ''),
+        'cvv': details.get('cvv', ''),
+        'expiry_month': str(details.get('expiry_month', '')),
+        'expiry_year': str(details.get('expiry_year', '')),
+        'name': details.get('name', '') or card.cardholder_name,
+    }
 
 
 def sync_card_status(card: VirtualCard) -> VirtualCard:
