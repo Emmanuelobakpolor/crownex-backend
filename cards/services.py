@@ -348,9 +348,19 @@ def reveal_card_details(user, card: VirtualCard, *, pin: str) -> dict:
     encrypted = (payload.get('data') or {}).get('encrypted_details') or {}
     try:
         details = _decrypt_card_details(encrypted)
-    except Exception:
-        # No exception text: it could echo key material or plaintext.
-        logger.error('Could not decrypt card details for card %s', card.pk)
+    except Exception as exc:
+        # No exception text: it could echo key material or plaintext. The
+        # class name, key length and response field names are safe to log.
+        logger.error(
+            'Could not decrypt card details for card %s: %s; algorithm=%r fields=%s pem_len=%d '
+            'pem_has_header=%s',
+            card.pk,
+            type(exc).__name__,
+            encrypted.get('algorithm'),
+            sorted(encrypted),
+            len(settings.BITNOB_CARD_PRIVATE_KEY_PEM),
+            settings.BITNOB_CARD_PRIVATE_KEY_PEM.startswith('-----BEGIN PRIVATE KEY-----'),
+        )
         raise CardServiceError(
             'Card details are temporarily unavailable.', code='details_unavailable', status=503
         )
