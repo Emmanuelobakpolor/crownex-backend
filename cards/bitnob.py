@@ -160,25 +160,41 @@ def _request(method: str, path: str, *, body: dict | None = None, params: dict |
 # ─── Cards ──────────────────────────────────────────────────────────────────
 
 
+def initiate_card_kyc(*, customer: dict, webhook_url: str | None = None) -> dict:
+    """POST /api/cards/kyc — creates the Bitnob customer and starts card
+    verification. Response data carries `customer_id` and `normalized_status`
+    (initiated | pending | approved | rejected); BVN/NIN often approve
+    inline, otherwise the outcome arrives via the
+    virtualcard.user.kyc.complete / .failed webhooks."""
+    body = {
+        'card_program': 'prepaid',
+        'customer': customer,
+        'terms_of_service_accepted': True,
+    }
+    if webhook_url:
+        body['webhook_url'] = webhook_url
+    return _request('POST', '/api/cards/kyc', body=body)
+
+
 def create_card(
     *,
     amount_micro: int,
     currency: str,
     name: str,
     reference: str,
-    customer: dict,
+    customer_id: str,
     card_brand: str | None = None,
     webhook_url: str | None = None,
 ) -> dict:
-    """POST /api/cards — customer is created implicitly from the nested
-    `customer` object; no separate customer-create call is needed."""
+    """POST /api/cards — `customer_id` must have passed card KYC
+    (initiate_card_kyc); an inline customer object is refused."""
     body = {
         'card_type': 'virtual',
         'currency': currency,
         'amount': amount_micro,
         'name': name,
         'reference': reference,
-        'customer': customer,
+        'customer_id': customer_id,
     }
     if card_brand:
         body['card_brand'] = card_brand

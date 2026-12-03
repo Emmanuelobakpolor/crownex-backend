@@ -129,7 +129,8 @@ def _split_name(user, verification) -> tuple[str, str]:
 def _customer_payload(user, verification, address: str) -> dict:
     """Builds Bitnob's nested `customer` object from data already collected
     during KYC — no separate re-entry of identity fields."""
-    id_type_map = {'nin': 'national_id', 'bvn': 'national_id'}
+    # Bitnob card KYC accepts 'bvn' and 'nin' natively for Nigerian customers.
+    id_type_map = {'nin': 'nin', 'bvn': 'bvn'}
     first_name, last_name = _split_name(user, verification)
     return {
         'customer_type': 'individual',
@@ -149,6 +150,34 @@ def _customer_payload(user, verification, address: str) -> dict:
     }
 
 
+def _ensure_card_kyc(user, customer: dict) -> str:
+    """Runs Bitnob card KYC and returns the approved Bitnob customer id.
+    Re-submitting for the same email is safe (Bitnob merges by email), so a
+    user whose check was still pending can simply retry."""
+    try:
+        payload = bitnob.initiate_card_kyc(customer=customer)
+    except BitnobError as exc:
+        logger.warning('Bitnob card KYC failed for user %s: %s', user.pk, exc.message)
+        raise _bitnob_failure(exc, f'Card verification failed: {exc.message}')
+
+    data = payload.get('data') or {}
+    status = data.get('normalized_status') or data.get('status') or ''
+    customer_id = data.get('customer_id', '')
+
+    if status == 'approved' and customer_id:
+        return customer_id
+    if status == 'rejected':
+        raise CardServiceError(
+            'Your card verification was rejected. Please contact support.',
+            code='card_kyc_rejected',
+        )
+    raise CardServiceError(
+        'Your card verification is in progress. Please try again in a few minutes.',
+        code='card_kyc_pending',
+        status=409,
+    )
+
+
 @transaction.atomic
 def request_card(user, *, pin: str, address: str = '') -> VirtualCard:
     _check_transaction_pin(user, pin)
@@ -165,6 +194,11 @@ def request_card(user, *, pin: str, address: str = '') -> VirtualCard:
     # Built before the card row exists so a validation failure (e.g. missing
     # last name) leaves nothing behind.
     customer = _customer_payload(user, verification, address)
+
+    # Bitnob refuses card creation until the cardholder has gone through its
+    # own card KYC. Done before any wallet debit so a pending/failed check
+    # costs the user nothing.
+    bitnob_customer_id = _ensure_card_kyc(user, customer)
 
     # The user pays the creation fee plus Bitnob's $2 minimum, which becomes
     # the card's opening balance. No explicit refund path: a Bitnob failure
@@ -192,7 +226,7 @@ def request_card(user, *, pin: str, address: str = '') -> VirtualCard:
             currency='USD',
             name=verification.full_name or user.full_name or user.email,
             reference=reference,
-            customer=customer,
+            customer_id=bitnob_customer_id,
         )
     except BitnobError as exc:
         _log(card, 'bitnob_error', exc.message)
