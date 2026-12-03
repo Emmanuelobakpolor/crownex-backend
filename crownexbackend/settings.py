@@ -417,11 +417,17 @@ def _normalize_pem(raw: str) -> str:
     match = re.search(
         r'-----BEGIN ([A-Z ]*PRIVATE KEY)-----(.*?)-----END \1-----', raw, flags=re.DOTALL
     )
-    if not match:
-        return raw.strip()
-    body = re.sub(r'[^A-Za-z0-9+/=]', '', match.group(2).replace('\\n', ''))
+    if match:
+        label, body = match.group(1), match.group(2)
+    else:
+        # Armor lines missing (partial paste): treat the whole value as the
+        # base64 body of a PKCS#8 key, dropping any 'NAME=' prefix.
+        label, body = 'PRIVATE KEY', raw.split('=', 1)[1] if raw.startswith('BITNOB_') else raw
+    body = re.sub(r'[^A-Za-z0-9+/=]', '', body.replace('\\n', ''))
+    if not body:
+        return ''
     lines = '\n'.join(body[i:i + 64] for i in range(0, len(body), 64))
-    return f'-----BEGIN {match.group(1)}-----\n{lines}\n-----END {match.group(1)}-----\n'
+    return f'-----BEGIN {label}-----\n{lines}\n-----END {label}-----\n'
 
 
 BITNOB_CARD_PRIVATE_KEY_PEM = _normalize_pem(os.environ.get('BITNOB_CARD_PRIVATE_KEY_PEM', ''))
