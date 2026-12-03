@@ -409,7 +409,22 @@ BITNOB_BASE_URL = os.environ.get('BITNOB_BASE_URL', 'https://api.bitnob.com')
 # RSA private key (PEM) matching the public key registered with Bitnob via
 # `manage.py setup_card_encryption`. Used only to decrypt card details on
 # demand; never stored in the database. Newlines may be given as literal \n.
-BITNOB_CARD_PRIVATE_KEY_PEM = os.environ.get('BITNOB_CARD_PRIVATE_KEY_PEM', '').replace('\\n', '\n')
+def _normalize_pem(raw: str) -> str:
+    """Rebuilds a clean PEM from however it was pasted into the host's
+    variables UI: stray 'NAME=' prefix, quotes, literal \\n, or lost newlines."""
+    import re
+
+    match = re.search(
+        r'-----BEGIN ([A-Z ]*PRIVATE KEY)-----(.*?)-----END \1-----', raw, flags=re.DOTALL
+    )
+    if not match:
+        return raw.strip()
+    body = re.sub(r'[^A-Za-z0-9+/=]', '', match.group(2).replace('\\n', ''))
+    lines = '\n'.join(body[i:i + 64] for i in range(0, len(body), 64))
+    return f'-----BEGIN {match.group(1)}-----\n{lines}\n-----END {match.group(1)}-----\n'
+
+
+BITNOB_CARD_PRIVATE_KEY_PEM = _normalize_pem(os.environ.get('BITNOB_CARD_PRIVATE_KEY_PEM', ''))
 try:
     BITNOB_NGN_PER_USD = Decimal(os.environ.get('BITNOB_NGN_PER_USD') or '1600')
 except InvalidOperation:
