@@ -242,6 +242,25 @@ REST_FRAMEWORK = {
         'rest_framework.renderers.JSONRenderer',
     ),
     'EXCEPTION_HANDLER': 'rest_framework.views.exception_handler',
+    # Rate limiting. AnonRateThrottle/UserRateThrottle give a baseline cap on
+    # every endpoint; the named scopes below are applied to the sensitive,
+    # unauthenticated auth endpoints via `throttle_scope` on their views.
+    'DEFAULT_THROTTLE_CLASSES': (
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+        'rest_framework.throttling.ScopedRateThrottle',
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '60/min',
+        'user': '120/min',
+        # Sensitive auth actions — tight caps to stop enumeration/abuse.
+        'auth_register': '5/min',
+        'auth_otp_verify': '10/min',
+        'auth_otp_resend': '3/min',
+        'auth_complete_profile': '5/min',
+        'auth_login': '10/min',
+        'auth_password_reset': '5/min',
+    },
 }
 
 

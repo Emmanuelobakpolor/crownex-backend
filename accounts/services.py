@@ -113,12 +113,20 @@ def register_user(email: str, phone: str) -> User:
 
     user = User.objects.filter(email__iexact=email).first()
     if user:
-        if user.is_profile_complete and user.is_verified:
+        # Block re-registration for any account that is already usable in
+        # any sense. The original guard only caught accounts that were BOTH
+        # complete AND verified, which left a gap: an account that had a
+        # real password (or a completed profile) but, say, is_verified had
+        # been flipped could be reset by anyone who knew the email, wiping
+        # the owner's name/phone/password and taking it over. Treat a
+        # usable password or a completed profile as "this is a real
+        # account, hands off".
+        if user.is_profile_complete or user.has_usable_password():
             raise AuthServiceError(
                 'An account with this email already exists.',
                 code='email_exists',
             )
-        # Restart incomplete registration
+        # Restart incomplete registration (no password ever set yet)
         user.phone = phone
         user.is_verified = False
         user.is_profile_complete = False
@@ -256,6 +264,19 @@ def complete_profile(
             'Please verify your email with the OTP before continuing.',
             code='email_not_verified',
             status=403,
+        )
+
+    # Guard against account takeover: this endpoint is unauthenticated and
+    # keys off the email in the request body, so it must only ever finish a
+    # fresh registration — never silently reset the name/password of an
+    # account that is already set up. A real user changing their password
+    # must use the authenticated change-password / password-reset flows.
+    if user.is_profile_complete and user.has_usable_password():
+        raise AuthServiceError(
+            'This account is already set up. Please log in, or use '
+            'password reset if you have forgotten your password.',
+            code='profile_already_complete',
+            status=409,
         )
 
     user.full_name = full_name.strip()

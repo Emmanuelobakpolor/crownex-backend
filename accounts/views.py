@@ -36,6 +36,7 @@ class RegisterView(APIView):
     """POST /api/auth/register/ — email + phone, send OTP."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = 'auth_register'
 
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
@@ -62,6 +63,7 @@ class VerifyOTPView(APIView):
     """POST /api/auth/verify-otp/ — verify 4-digit registration OTP."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = 'auth_otp_verify'
 
     def post(self, request):
         serializer = VerifyOTPSerializer(data=request.data)
@@ -88,6 +90,7 @@ class ResendOTPView(APIView):
     """POST /api/auth/resend-otp/ — resend registration OTP."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = 'auth_otp_resend'
 
     def post(self, request):
         serializer = ResendOTPSerializer(data=request.data)
@@ -107,6 +110,7 @@ class CompleteProfileView(APIView):
     """POST /api/auth/complete-profile/ — full name + password; returns JWT."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = 'auth_complete_profile'
 
     def post(self, request):
         serializer = CompleteProfileSerializer(data=request.data)
@@ -160,6 +164,7 @@ class LoginView(APIView):
     """POST /api/auth/login/ — email + password → JWT + user."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = 'auth_login'
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
@@ -255,6 +260,7 @@ class ForgotPasswordView(APIView):
     """POST /api/auth/forgot-password/ — send reset OTP (no email enumeration)."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = 'auth_password_reset'
 
     def post(self, request):
         serializer = ForgotPasswordSerializer(data=request.data)
@@ -279,6 +285,7 @@ class VerifyResetTokenView(APIView):
     """POST /api/auth/verify-reset-token/ — validate password-reset OTP."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = 'auth_password_reset'
 
     def post(self, request):
         serializer = VerifyResetTokenSerializer(data=request.data)
@@ -301,6 +308,7 @@ class ResetPasswordView(APIView):
     """POST /api/auth/reset-password/ — set new password with OTP token."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = 'auth_password_reset'
 
     def post(self, request):
         serializer = ResetPasswordSerializer(data=request.data)
